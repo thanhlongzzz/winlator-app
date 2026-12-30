@@ -25,6 +25,11 @@ import com.winlator.MainActivity;
 import com.winlator.R;
 import com.winlator.XServerDisplayActivity;
 
+import java.io.File;
+import java.io.FileWriter;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -54,6 +59,19 @@ public class ForegroundService extends Service {
 
     private static volatile SharedPreferences prefs;
     private static final String PREF_USE_WAKELOCK = "enable_background_wakelock";
+    private static final String PREF_ENABLE_PROTECTION = "enable_background_protection";
+    // 24/7 mode: guest processes keep running (no SIGSTOP) while the app is in
+    // the background or the screen is off. Implies background protection and
+    // the wakelock; see GuestProgramLauncherComponent.onPause().
+    public static final String PREF_KEEP_RUNNING = "keep_processes_running_in_background";
+
+    public static boolean isKeepRunningEnabled(Context ctx) {
+        SharedPreferences p = prefs;
+        if (p == null && ctx != null) {
+            p = PreferenceManager.getDefaultSharedPreferences(ctx.getApplicationContext());
+        }
+        return p != null && p.getBoolean(PREF_KEEP_RUNNING, false);
+    }
 
     private NotificationUtils notificationUtils;
     private int notificationId = -1;
@@ -64,7 +82,8 @@ public class ForegroundService extends Service {
         if (ctx == null) return;
         prefs = PreferenceManager.getDefaultSharedPreferences(ctx.getApplicationContext());
         if (prefs != null) {
-            if (!prefs.getBoolean("enable_background_protection", false)) {
+            if (!prefs.getBoolean(PREF_ENABLE_PROTECTION, false)
+                    && !prefs.getBoolean(PREF_KEEP_RUNNING, false)) {
                 Log.i(TAG, "startSession called with background protection disabled; ignoring");
                 return;
             }
@@ -77,6 +96,7 @@ public class ForegroundService extends Service {
         sessionActive.set(true);
         isSessionInBackground = false;
         Log.d(TAG, "startSession");
+        if (instance != null) instance.startHeartbeatIfNeeded();
         updateForegroundState(ctx);
     }
 
@@ -88,6 +108,10 @@ public class ForegroundService extends Service {
         }
         isSessionInBackground = true;
         Log.d(TAG, "onPauseSession");
+        // In 24/7 mode hold the CPU awake for the whole background session,
+        // not only after ACTION_SCREEN_OFF, so going Home first and turning
+        // the screen off later cannot suspend MT5/EA work.
+        if (instance != null && isKeepRunningEnabled(ctx)) instance.acquireWakeLock();
         updateForegroundState(ctx);
     }
 
@@ -111,6 +135,7 @@ public class ForegroundService extends Service {
         isSessionInBackground = false;
         if (instance != null) {
             instance.releaseWakeLock();
+            instance.stopHeartbeat();
         }
         updateForegroundState(ctx);
         Log.d(TAG, "Stopping session in keep-alive services. Request by: " +
@@ -260,6 +285,8 @@ public class ForegroundService extends Service {
         serviceStopping = false;
         ensureForeground();
         serviceRunning.set(true);
+        if (isKeepRunningEnabled(this) && isSessionInBackground) acquireWakeLock();
+        startHeartbeatIfNeeded();
 
         if (!hasReason()) {
             Log.d(TAG, "onStartCommand found no active reason; stopping immediately");
@@ -344,6 +371,7 @@ public class ForegroundService extends Service {
         isSessionInBackground = false;
 
         releaseWakeLock();
+        stopHeartbeat();
 
         androidx.lifecycle.ProcessLifecycleOwner.get()
                 .getLifecycle()
@@ -374,7 +402,11 @@ public class ForegroundService extends Service {
         if (svc == null) return "Winlator is running in the background";
 
         if (sessionActive.get()) {
-            return isSessionInBackground && (isDeviceLocked() || !isInPictureInPictureMode())
+            boolean inBackground = isSessionInBackground && (isDeviceLocked() || !isInPictureInPictureMode());
+            if (inBackground && isKeepRunningEnabled(svc)) {
+                return svc.getString(R.string.fgs_notification_content_container_keep_running);
+            }
+            return inBackground
                     ? svc.getString(R.string.fgs_notification_content_container_background)
                     : svc.getString(R.string.fgs_notification_content_container_foreground);
         }
@@ -384,7 +416,8 @@ public class ForegroundService extends Service {
     private void acquireWakeLock() {
         if (wakeLock == null) return;
         if (prefs == null) return;
-        if (!prefs.getBoolean(PREF_USE_WAKELOCK, false)) return;
+        if (!prefs.getBoolean(PREF_USE_WAKELOCK, false)
+                && !prefs.getBoolean(PREF_KEEP_RUNNING, false)) return;
         if (!wakeLock.isHeld()) {
             wakeLock.acquire();
             Log.d(TAG, "WakeLock acquired");
@@ -395,6 +428,54 @@ public class ForegroundService extends Service {
         if (wakeLock != null && wakeLock.isHeld()) {
             wakeLock.release();
             Log.d(TAG, "WakeLock released");
+        }
+    }
+
+    // ── 24/7 heartbeat log ────────────────────────────────────────────────
+    // One line per minute while a keep-running session is active, so the user
+    // can prove from Android/data/<package>/files/keep_running_heartbeat.log
+    // that the session kept running with the screen off.
+    private Handler heartbeatHandler;
+    private final Runnable heartbeatRunnable = new Runnable() {
+        @Override
+        public void run() {
+            writeHeartbeat();
+            if (heartbeatHandler != null) heartbeatHandler.postDelayed(this, 60_000L);
+        }
+    };
+
+    private synchronized void startHeartbeatIfNeeded() {
+        if (!sessionActive.get() || !isKeepRunningEnabled(this)) return;
+        if (heartbeatHandler != null) return;
+        heartbeatHandler = new Handler(Looper.getMainLooper());
+        heartbeatHandler.post(heartbeatRunnable);
+        Log.d(TAG, "Heartbeat log started");
+    }
+
+    private synchronized void stopHeartbeat() {
+        if (heartbeatHandler != null) {
+            heartbeatHandler.removeCallbacks(heartbeatRunnable);
+            heartbeatHandler = null;
+            Log.d(TAG, "Heartbeat log stopped");
+        }
+    }
+
+    private void writeHeartbeat() {
+        try {
+            File dir = getExternalFilesDir(null);
+            if (dir == null) dir = getFilesDir();
+            File file = new File(dir, "keep_running_heartbeat.log");
+            if (file.length() > 1_000_000L) file.delete();
+            String timestamp = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
+            try (FileWriter writer = new FileWriter(file, true)) {
+                writer.write(timestamp
+                        + " background=" + isSessionInBackground
+                        + " locked=" + isScreenLocked
+                        + " wakelock=" + (wakeLock != null && wakeLock.isHeld())
+                        + "\n");
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to write heartbeat log", e);
         }
     }
 }

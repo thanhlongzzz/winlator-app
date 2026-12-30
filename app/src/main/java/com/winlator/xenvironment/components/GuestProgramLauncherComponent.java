@@ -3,6 +3,7 @@ package com.winlator.xenvironment.components;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Process;
+import android.util.Log;
 
 import androidx.preference.PreferenceManager;
 
@@ -15,6 +16,7 @@ import com.winlator.core.FileUtils;
 import com.winlator.core.GeneralComponents;
 import com.winlator.core.LocaleHelper;
 import com.winlator.core.ProcessHelper;
+import com.winlator.services.ForegroundService;
 import com.winlator.widget.LogView;
 import com.winlator.xconnector.UnixSocketConfig;
 import com.winlator.xenvironment.EnvironmentComponent;
@@ -175,6 +177,14 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
     @Override
     public void onPause() {
+        // 24/7 mode: leave guest processes running in the background / with the
+        // screen off instead of suspending them with SIGSTOP. onResume() still
+        // sends SIGCONT to anything stopped, so toggling the mode mid-session
+        // cannot leave processes frozen.
+        if (ForegroundService.isKeepRunningEnabled(environment.getContext())) {
+            Log.i("GuestProgramLauncher", "Keep-running 24/7 mode: not suspending guest processes");
+            return;
+        }
         synchronized (lock) {
             if (pid != -1) {
                 List<ProcessHelper.PStat> processes = ProcessHelper.getChildProcesses();

@@ -27,13 +27,13 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
+      # The GitHub runner image already ships the Android SDK; just add the
+      # exact packages this project pins (platform 35, NDK 24, CMake 3.22.1).
       - name: Install SDK packages (platform 35, NDK 24, CMake 3.22.1)
         run: |
-          sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;24.0.8215888" "cmake;3.22.1"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "ndk;24.0.8215888" "cmake;3.22.1"
 
       - name: Build debug APK
         run: ./gradlew assembleDebug --stacktrace

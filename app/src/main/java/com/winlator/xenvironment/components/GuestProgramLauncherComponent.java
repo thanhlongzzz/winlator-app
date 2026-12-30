@@ -114,14 +114,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
                 + " len=" + box64File.length() + " exec=" + box64File.canExecute()
                 + " | wine exists=" + wineFile.isFile() + " len=" + wineFile.length()
                 + " | rootDir exists=" + rootDir.isDirectory());
-        // The prebuilt box64 binary has its ELF interpreter hardcoded to
-        // /data/data/com.winlator/files/rootfs/lib/ld-linux-aarch64.so.1.
-        // Invoke the rootfs loader explicitly anyway: it bypasses PT_INTERP
-        // entirely and keeps working if the package path ever changes.
-        String loader = rootDir+"/usr/lib/ld-linux-aarch64.so.1";
-        String command = loader
-                +" --library-path "+rootDir+"/usr/lib"
-                +" "+rootDir+"/usr/local/bin/box64 "+guestExecutable;
+        String command = rootDir+"/usr/local/bin/box64 "+guestExecutable;
         StartupLog.write("exec guest: " + command);
         int guestPid = ProcessHelper.exec(command, envVars, rootDir, (status) -> {
             synchronized (lock) {

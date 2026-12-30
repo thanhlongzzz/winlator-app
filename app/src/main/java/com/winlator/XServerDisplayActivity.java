@@ -296,7 +296,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         // If the guest window never appears, show the startup log tail
         // instead of spinning on "Starting up..." forever.
         new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-            if (!flags[0] && !isFinishing()) {
+            if (!flags[0] && !isFinishing() && !isDestroyed()) {
                 StartupLog.write("still starting after 45s, child processes:");
                 for (ProcessHelper.PStat process : ProcessHelper.getChildProcesses()) {
                     StartupLog.write("  proc " + process);
@@ -321,6 +321,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                     extractGraphicsDriverFiles();
                     StartupLog.write("changeWineAudioDriver start");
                     changeWineAudioDriver();
+                }
+                if (container != null) {
+                    StartupLog.write("metaquotes: " + com.winlator.container.Mt5Workspace.ensureMetaQuotesLinked(container));
                 }
                 StartupLog.write("setupXEnvironment start");
                 setupXEnvironment();
@@ -400,7 +403,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
     @Override
     protected void onDestroy() {
-        StartupLog.write("activity onDestroy, finishing=" + isFinishing());
+        StartupLog.write("activity onDestroy, finishing=" + isFinishing()
+                + ", changingConfigs=" + isChangingConfigurations());
         winHandler.stop();
         if (environment != null) environment.stopEnvironmentComponents();
         ForegroundService.stopSession(this);
@@ -626,7 +630,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                     // alive briefly so guest output finishes flushing into
                     // the startup log, then show it instead of vanishing.
                     new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-                        if (isFinishing()) return;
+                        if (isFinishing() || isDestroyed()) return;
                         StartupLog.write("guest died before first window, showing diagnostic dialog");
                         new androidx.appcompat.app.AlertDialog.Builder(this)
                             .setTitle("Container failed to start (guest exited, status " + status + ")")

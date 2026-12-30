@@ -137,6 +137,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     public int frameRatingWindowId = -1;
     private Win32AppWorkarounds win32AppWorkarounds;
     private String screenEffectProfile;
+    private volatile boolean guestWindowMapped = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -165,7 +166,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         // ProcessHelper redirects it to /dev/null and a dead guest is silent.
         final int[] guestLines = {0};
         ProcessHelper.addDebugCallback((line) -> {
-            if (guestLines[0]++ < 300) StartupLog.write("guest: " + line);
+            if (guestLines[0]++ < 2000) StartupLog.write("guest: " + line);
         });
         Menu menu = navigationView.getMenu();
         menu.findItem(R.id.menu_item_logs).setVisible(enableLogs);
@@ -258,6 +259,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             @Override
             public void onMapWindow(Window window) {
                 if (!flags[0] && window.isRenderable() && !window.getClassName().isEmpty()) {
+                    guestWindowMapped = true;
                     StartupLog.write("first renderable window mapped: " + window.getClassName());
                     updateCursorVisibility();
                     preloaderDialog.closeOnUiThread();
@@ -601,7 +603,25 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         guestProgramLauncherComponent.setEnvVars(envVars);
         guestProgramLauncherComponent.setTerminationCallback((status) -> {
                 StartupLog.write("guest process terminated status=" + status);
-                exit();
+                if (guestWindowMapped) {
+                    exit();
+                }
+                else {
+                    // Guest died before showing a window: keep the activity
+                    // alive briefly so guest output finishes flushing into
+                    // the startup log, then show it instead of vanishing.
+                    new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                        if (isFinishing()) return;
+                        StartupLog.write("guest died before first window, showing diagnostic dialog");
+                        new androidx.appcompat.app.AlertDialog.Builder(this)
+                            .setTitle("Container failed to start (guest exited, status " + status + ")")
+                            .setMessage(StartupLog.tailText()
+                                + "\n\nFull log: Download/WinlatorMT5-startup.log")
+                            .setPositiveButton("Exit container", (dialog, which) -> exit())
+                            .setCancelable(false)
+                            .show();
+                    }, 2_000L);
+                }
             });
         environment.addComponent(guestProgramLauncherComponent);
 

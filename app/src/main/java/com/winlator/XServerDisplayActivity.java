@@ -275,6 +275,21 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
         setupUI();
 
+        // If the guest window never appears, show the startup log tail
+        // instead of spinning on "Starting up..." forever.
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            if (!flags[0] && !isFinishing()) {
+                StartupLog.write("still starting after 45s, showing diagnostic dialog");
+                new androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle("Container is taking long to start")
+                    .setMessage(StartupLog.tailText()
+                        + "\n\nFull log: Download/WinlatorMT5-startup.log")
+                    .setPositiveButton("Keep waiting", null)
+                    .setNegativeButton("Exit container", (dialog, which) -> exit())
+                    .show();
+            }
+        }, 45_000L);
+
         Executors.newSingleThreadExecutor().execute(() -> {
             try {
                 if (!isGenerateWineprefix()) {

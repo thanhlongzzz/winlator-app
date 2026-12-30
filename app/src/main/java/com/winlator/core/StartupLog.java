@@ -17,12 +17,16 @@ import java.util.Locale;
  */
 public abstract class StartupLog {
     private static File logFile;
+    private static final java.util.ArrayDeque<String> tail = new java.util.ArrayDeque<>();
 
     public static synchronized void init(Context context) {
         try {
-            File dir = context.getExternalFilesDir(null);
+            // Public Download folder: Android/data is blocked by scoped
+            // storage on modern Android, Download stays readable.
+            File dir = new File(AppUtils.DIRECTORY_DOWNLOADS);
+            if (!dir.isDirectory()) dir = context.getExternalFilesDir(null);
             if (dir == null) dir = context.getFilesDir();
-            logFile = new File(dir, "startup.log");
+            logFile = new File(dir, "WinlatorMT5-startup.log");
             if (logFile.length() > 512_000L) logFile.delete();
         }
         catch (Exception e) {
@@ -33,6 +37,8 @@ public abstract class StartupLog {
 
     public static synchronized void write(String message) {
         Log.i("StartupLog", message);
+        tail.addLast(message);
+        while (tail.size() > 12) tail.removeFirst();
         if (logFile == null) return;
         try {
             String timestamp = new SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(new Date());
@@ -41,5 +47,9 @@ public abstract class StartupLog {
             }
         }
         catch (Exception ignored) {}
+    }
+
+    public static synchronized String tailText() {
+        return String.join("\n", tail);
     }
 }

@@ -227,7 +227,7 @@ public abstract class Mt5Workspace {
 
     /** Adds drive M: -> Download/MT5/MQL to the container if no M: drive exists. */
     private static void ensureDriveM(Container container) {
-        for (Container.Drive drive : container.drivesIterator()) {
+        for (Drive drive : container.drivesIterator()) {
             if (drive.letter.equalsIgnoreCase("M")) return;
         }
         container.setDrives(container.getDrives() + "M:" + EXTERNAL_BASE);

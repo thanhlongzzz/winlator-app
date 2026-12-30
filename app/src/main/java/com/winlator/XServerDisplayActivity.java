@@ -161,6 +161,12 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         ProcessHelper.removeAllDebugCallbacks();
         boolean enableLogs = preferences.getBoolean("enable_wine_debug", false) || preferences.getInt("box64_logs", 0) >= 1;
         if (enableLogs) ProcessHelper.addDebugCallback(debugDialog = new DebugDialog(this));
+        // Always capture guest output into the startup log (capped), otherwise
+        // ProcessHelper redirects it to /dev/null and a dead guest is silent.
+        final int[] guestLines = {0};
+        ProcessHelper.addDebugCallback((line) -> {
+            if (guestLines[0]++ < 300) StartupLog.write("guest: " + line);
+        });
         Menu menu = navigationView.getMenu();
         menu.findItem(R.id.menu_item_logs).setVisible(enableLogs);
         navigationView.setNavigationItemSelectedListener(this);
@@ -279,7 +285,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         // instead of spinning on "Starting up..." forever.
         new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
             if (!flags[0] && !isFinishing()) {
-                StartupLog.write("still starting after 45s, showing diagnostic dialog");
+                StartupLog.write("still starting after 45s, child processes:");
+                for (ProcessHelper.PStat process : ProcessHelper.getChildProcesses()) {
+                    StartupLog.write("  proc " + process);
+                }
+                StartupLog.write("showing diagnostic dialog");
                 new androidx.appcompat.app.AlertDialog.Builder(this)
                     .setTitle("Container is taking long to start")
                     .setMessage(StartupLog.tailText()

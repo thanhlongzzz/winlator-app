@@ -16,6 +16,7 @@ import com.winlator.core.FileUtils;
 import com.winlator.core.GeneralComponents;
 import com.winlator.core.LocaleHelper;
 import com.winlator.core.ProcessHelper;
+import com.winlator.core.StartupLog;
 import com.winlator.services.ForegroundService;
 import com.winlator.widget.LogView;
 import com.winlator.xconnector.UnixSocketConfig;
@@ -108,13 +109,15 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         if (!shmDir.isDirectory()) shmDir.mkdirs();
 
         String command = rootDir+"/usr/local/bin/box64 "+guestExecutable;
-
-        return ProcessHelper.exec(command, envVars, rootDir, (status) -> {
+        StartupLog.write("exec guest: " + command);
+        int guestPid = ProcessHelper.exec(command, envVars, rootDir, (status) -> {
             synchronized (lock) {
                 pid = -1;
             }
             if (terminationCallback != null) terminationCallback.call(status);
         });
+        StartupLog.write("guest pid=" + guestPid);
+        return guestPid;
     }
 
     private void extractBox64File() {

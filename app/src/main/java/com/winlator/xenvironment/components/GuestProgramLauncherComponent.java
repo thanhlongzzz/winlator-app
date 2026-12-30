@@ -108,6 +108,12 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         File shmDir = new File(rootDir, "/tmp/shm");
         if (!shmDir.isDirectory()) shmDir.mkdirs();
 
+        File box64File = new File(rootDir, "/usr/local/bin/box64");
+        File wineFile = new File(rootDir, rootFS.getWinePath()+"/bin/wine");
+        StartupLog.write("preflight box64 exists=" + box64File.isFile()
+                + " len=" + box64File.length() + " exec=" + box64File.canExecute()
+                + " | wine exists=" + wineFile.isFile() + " len=" + wineFile.length()
+                + " | rootDir exists=" + rootDir.isDirectory());
         String command = rootDir+"/usr/local/bin/box64 "+guestExecutable;
         StartupLog.write("exec guest: " + command);
         int guestPid = ProcessHelper.exec(command, envVars, rootDir, (status) -> {

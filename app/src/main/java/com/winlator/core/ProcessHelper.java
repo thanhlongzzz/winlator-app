@@ -89,7 +89,13 @@ public abstract class ProcessHelper {
 
             if (terminationCallback != null) createWaitForThread(process, terminationCallback);
         }
-        catch (Exception e) {}
+        catch (Exception e) {
+            StartupLog.write("ProcessHelper.exec failed: " + e);
+            for (StackTraceElement element : e.getStackTrace()) {
+                StartupLog.write("  at " + element);
+                break;
+            }
+        }
         return pid;
     }
 

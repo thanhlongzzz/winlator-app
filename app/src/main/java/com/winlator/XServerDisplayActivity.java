@@ -53,6 +53,7 @@ import com.winlator.core.KeyValueSet;
 import com.winlator.core.LocaleHelper;
 import com.winlator.core.PreloaderDialog;
 import com.winlator.core.ProcessHelper;
+import com.winlator.core.StartupLog;
 import com.winlator.core.StringUtils;
 import com.winlator.core.TarCompressorUtils;
 import com.winlator.core.Win32AppWorkarounds;
@@ -144,6 +145,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         AppUtils.hideSystemUI(this);
         AppUtils.keepScreenOn(this);
         setContentView(R.layout.xserver_display_activity);
+        StartupLog.init(this);
         ForegroundService.startSession(this);
 
         final PreloaderDialog preloaderDialog = new PreloaderDialog(this);
@@ -169,6 +171,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             ContainerManager containerManager = new ContainerManager(this);
             container = containerManager.getContainerById(getIntent().getIntExtra("container_id", 0));
             containerManager.activateContainer(container);
+            StartupLog.write("container activated id=" + container.id
+                    + " wine=" + container.getWineVersion()
+                    + " graphics=" + container.getGraphicsDriver()
+                    + " audio=" + container.getAudioDriver()
+                    + " dxwrapper=" + container.getDXWrapper());
 
             boolean wineprefixNeedsUpdate = container.getExtra("wineprefixNeedsUpdate").equals("t");
             if (wineprefixNeedsUpdate) {
@@ -245,6 +252,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             @Override
             public void onMapWindow(Window window) {
                 if (!flags[0] && window.isRenderable() && !window.getClassName().isEmpty()) {
+                    StartupLog.write("first renderable window mapped: " + window.getClassName());
                     updateCursorVisibility();
                     preloaderDialog.closeOnUiThread();
                     flags[0] = true;
@@ -268,12 +276,22 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         setupUI();
 
         Executors.newSingleThreadExecutor().execute(() -> {
-            if (!isGenerateWineprefix()) {
-                setupWineSystemFiles();
-                extractGraphicsDriverFiles();
-                changeWineAudioDriver();
+            try {
+                if (!isGenerateWineprefix()) {
+                    StartupLog.write("setupWineSystemFiles start");
+                    setupWineSystemFiles();
+                    StartupLog.write("extractGraphicsDriverFiles start");
+                    extractGraphicsDriverFiles();
+                    StartupLog.write("changeWineAudioDriver start");
+                    changeWineAudioDriver();
+                }
+                StartupLog.write("setupXEnvironment start");
+                setupXEnvironment();
+                StartupLog.write("setupXEnvironment done, waiting for guest window");
             }
-            setupXEnvironment();
+            catch (Throwable e) {
+                StartupLog.write("startup failed: " + e);
+            }
         });
     }
 
@@ -556,7 +574,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
 
         guestProgramLauncherComponent.setEnvVars(envVars);
-        guestProgramLauncherComponent.setTerminationCallback((status) -> exit());
+        guestProgramLauncherComponent.setTerminationCallback((status) -> {
+                StartupLog.write("guest process terminated status=" + status);
+                exit();
+            });
         environment.addComponent(guestProgramLauncherComponent);
 
         if (isGenerateWineprefix()) {

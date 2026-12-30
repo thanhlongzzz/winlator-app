@@ -45,7 +45,7 @@ import java.util.TimerTask;
 public abstract class AppUtils {
     public static final String DIRECTORY_DOWNLOADS = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).getPath();
     // Keep in sync with applicationId in app/build.gradle (side-by-side MT5 build).
-    public static final String INTERNAL_STORAGE = "/data/data/com.winlator.mt5/storage";
+    public static final String INTERNAL_STORAGE = "/data/data/com.winlator/storage";
     private static WeakReference<Toast> globalToastReference = null;
 
     public static class RestartApplicationOptions {

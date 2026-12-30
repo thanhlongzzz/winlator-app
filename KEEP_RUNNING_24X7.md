@@ -1,7 +1,10 @@
 # Winlator MT5 — chạy ngầm 24/7 (keep-running mode)
 
-Bản fork này cài song song với Winlator gốc (`com.winlator.mt5`, nhãn
+Bản fork này dùng cùng package với Winlator gốc (`com.winlator`, nhãn
 "Winlator MT5") và thêm mode để MT5/EA chạy tiếp khi tắt màn hình hoặc về Home.
+Khác chữ ký với bản gốc nên phải gỡ bản gốc trước khi cài; sao lưu/xuất
+container trước khi gỡ. Package song song đã bị loại vì binary box64 và nhiều
+thư viện rootfs hardcode đường dẫn `/data/data/com.winlator/...`.
 
 ## Vì sao bản gốc bị pause
 
@@ -27,7 +30,7 @@ pause. Mode 24/7 bỏ qua SIGSTOP đó.
 ## Kiểm chứng
 
 - Heartbeat: khi session 24/7 đang chạy, app ghi 1 dòng/phút vào
-  `Android/data/com.winlator.mt5/files/keep_running_heartbeat.log`
+  `Android/data/com.winlator/files/keep_running_heartbeat.log`
   (timestamp, background, locked, wakelock). Tắt màn hình 15 phút rồi mở file:
   timestamp phải liên tục, `locked=true`, `wakelock=true`.
 - EA/MT5: đối chiếu MT5 Journal và log EA (OnTimer/OnTick) trong cùng khoảng

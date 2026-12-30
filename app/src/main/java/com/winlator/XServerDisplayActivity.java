@@ -166,7 +166,15 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         // ProcessHelper redirects it to /dev/null and a dead guest is silent.
         final int[] guestLines = {0};
         ProcessHelper.addDebugCallback((line) -> {
-            if (guestLines[0]++ < 2000) StartupLog.write("guest: " + line);
+            // Box64 verbose logging floods thousands of lines in the first
+            // second and would exhaust the cap before the interesting part
+            // (e.g. an app failing to open). Keep only its error-ish lines.
+            boolean box64Noise = line.contains("[BOX64]") || line.contains("BOX64_")
+                    || line.startsWith("Box64 arm64") || line.startsWith("Dynarec for")
+                    || line.startsWith("Running on Unknown") || line.startsWith("Will use hardware");
+            if (box64Noise && !line.contains("Error") && !line.contains("error")
+                    && !line.contains("Signal") && !line.contains("SEGV")) return;
+            if (guestLines[0]++ < 5000) StartupLog.write("guest: " + line);
         });
         Menu menu = navigationView.getMenu();
         menu.findItem(R.id.menu_item_logs).setVisible(enableLogs);

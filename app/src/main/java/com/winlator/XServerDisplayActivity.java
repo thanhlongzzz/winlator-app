@@ -191,7 +191,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                     + " wine=" + container.getWineVersion()
                     + " graphics=" + container.getGraphicsDriver()
                     + " audio=" + container.getAudioDriver()
-                    + " dxwrapper=" + container.getDXWrapper());
+                    + " dxwrapper=" + container.getDXWrapper()
+                    + " box64Preset=" + container.getBox64Preset());
 
             boolean wineprefixNeedsUpdate = container.getExtra("wineprefixNeedsUpdate").equals("t");
             if (wineprefixNeedsUpdate) {

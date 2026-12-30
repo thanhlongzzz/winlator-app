@@ -472,6 +472,7 @@ public class ForegroundService extends Service {
                         + " background=" + isSessionInBackground
                         + " locked=" + isScreenLocked
                         + " wakelock=" + (wakeLock != null && wakeLock.isHeld())
+                        + " childProcesses=" + com.winlator.core.ProcessHelper.getChildProcesses().size()
                         + "\n");
             }
         } catch (Exception e) {

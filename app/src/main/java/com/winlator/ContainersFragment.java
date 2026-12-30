@@ -28,6 +28,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.winlator.container.Container;
 import com.winlator.container.ContainerManager;
+import com.winlator.container.Mt5Workspace;
 import com.winlator.contentdialog.ContentDialog;
 import com.winlator.contentdialog.StorageInfoDialog;
 import com.winlator.core.PreloaderDialog;
@@ -170,6 +171,9 @@ public class ContainersFragment extends Fragment {
                             });
                         });
                         break;
+                    case R.id.menu_item_mt5_workspace:
+                        showMt5WorkspaceDialog(container);
+                        break;
                     case R.id.menu_item_info:
                         (new StorageInfoDialog(activity, container)).show();
                         break;
@@ -177,6 +181,42 @@ public class ContainersFragment extends Fragment {
                 return true;
             });
             listItemMenu.show();
+        }
+
+        private void showMt5WorkspaceDialog(Container container) {
+            boolean linked = Mt5Workspace.isLinked(container);
+            String message = linked
+                ? "MT5 folders are linked to Download/MT5/MQL.\n\n"
+                    + "Unlink and restore the original folders inside the container? "
+                    + "Files in Download/MT5/MQL are kept."
+                : "Link this container's MT5 folders (Experts, Indicators, Scripts, "
+                    + "Presets, TesterSets, Files, Logs) to Download/MT5/MQL so bots "
+                    + "and .set files can be managed from Android/USB?\n\n"
+                    + "Existing files are copied out first and originals are kept as "
+                    + ".bak backups. Close MT5 before linking.";
+            new androidx.appcompat.app.AlertDialog.Builder(getContext())
+                .setTitle("MT5 workspace")
+                .setMessage(message)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(linked ? "Unlink" : "Link", (dialog, which) -> {
+                    preloaderDialog.show(R.string.loading);
+                    new Thread(() -> {
+                        Mt5Workspace.Result result = linked
+                            ? Mt5Workspace.unlink(container)
+                            : Mt5Workspace.link(container);
+                        Activity activity = getActivity();
+                        if (activity == null) return;
+                        activity.runOnUiThread(() -> {
+                            preloaderDialog.close();
+                            new androidx.appcompat.app.AlertDialog.Builder(activity)
+                                .setTitle("MT5 workspace")
+                                .setMessage(result.summary())
+                                .setPositiveButton(android.R.string.ok, null)
+                                .show();
+                        });
+                    }).start();
+                })
+                .show();
         }
 
         private void runContainer(Container container) {

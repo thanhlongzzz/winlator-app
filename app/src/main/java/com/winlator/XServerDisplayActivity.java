@@ -186,6 +186,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             ContainerManager containerManager = new ContainerManager(this);
             container = containerManager.getContainerById(getIntent().getIntExtra("container_id", 0));
             containerManager.activateContainer(container);
+            StartupLog.write("keepRunning24x7=" + com.winlator.services.ForegroundService.isKeepRunningEnabled(this));
             StartupLog.write("container activated id=" + container.id
                     + " wine=" + container.getWineVersion()
                     + " graphics=" + container.getGraphicsDriver()
@@ -378,6 +379,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
     @Override
     public void onPause() {
+        StartupLog.write("activity onPause, keepRunning24x7="
+                + com.winlator.services.ForegroundService.isKeepRunningEnabled(this)
+                + ", finishing=" + isFinishing());
         ForegroundService.onPauseSession(this);
         super.onPause();
         if (environment != null && !isInPictureInPictureMode()) {
@@ -394,6 +398,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
     @Override
     protected void onDestroy() {
+        StartupLog.write("activity onDestroy, finishing=" + isFinishing());
         winHandler.stop();
         if (environment != null) environment.stopEnvironmentComponents();
         ForegroundService.stopSession(this);

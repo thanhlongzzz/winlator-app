@@ -36,6 +36,8 @@ jobs:
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "ndk;24.0.8215888" "cmake;3.22.1"
 
       - name: Build debug APK
+        env:
+          GRADLE_OPTS: -Xmx4g
         run: ./gradlew assembleDebug assembleRelease --stacktrace
 
       - name: Upload APK

@@ -26,7 +26,11 @@ public class XServer {
     public static final short VERSION = 11;
     public static final String VENDOR_NAME = "Elbrus Technologies, LLC";
     public static final Charset LATIN1_CHARSET = Charset.forName("latin1");
-    public final XServerDisplayActivity activity;
+    public XServerDisplayActivity activity;
+
+    public void setActivity(XServerDisplayActivity activity) {
+        this.activity = activity;
+    }
     private final Extension[] extensions;
     public final ScreenInfo screenInfo;
     public final PixmapManager pixmapManager;

@@ -38,7 +38,11 @@ public class WinHandler {
     private OnGetProcessInfoListener onGetProcessInfoListener;
     private OnPreExecListener onPreExecListener;
     private InetAddress localhost;
-    protected final XServerDisplayActivity activity;
+    protected XServerDisplayActivity activity;
+
+    public void setActivity(XServerDisplayActivity activity) {
+        this.activity = activity;
+    }
     private MIDIHandler midiHandler;
     public final GamepadHandler gamepadHandler = new GamepadHandler(this);
     private Callback<String> requestCallback;

@@ -129,7 +129,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private EnvVars overrideEnvVars;
     private ClipboardManager clipboardManager;
     private SharedPreferences preferences;
-    private final WinHandler winHandler = new WinHandler(this);
+    private WinHandler winHandler = new WinHandler(this);
     private float globalCursorSpeed = 1.0f;
     private boolean capturePointerOnExternalMouse = true;
     private MagnifierView magnifierView;
@@ -138,6 +138,22 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private Win32AppWorkarounds win32AppWorkarounds;
     private String screenEffectProfile;
     private volatile boolean guestWindowMapped = false;
+    private volatile boolean explicitExit = false;
+
+    private static class ActiveSession {
+        XEnvironment environment;
+        XServer xServer;
+        WinHandler winHandler;
+        Container container;
+        ScreenInfo screenInfo;
+        String[] graphicsDriver;
+        String audioDriver;
+        String dxwrapper;
+        String wincomponents;
+        boolean guestWindowMapped;
+    }
+
+    private static volatile ActiveSession activeSession;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -181,6 +197,30 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         navigationView.setNavigationItemSelectedListener(this);
 
         rootFS = RootFS.find(this);
+
+        int requestedContainerId = getIntent().getIntExtra("container_id", 0);
+        ActiveSession existing = activeSession;
+        if (existing != null && existing.environment != null && existing.container != null
+                && !isGenerateWineprefix()
+                && (requestedContainerId == 0 || requestedContainerId == existing.container.id)) {
+            StartupLog.write("reattaching to existing 24/7 session container id=" + existing.container.id);
+            container = existing.container;
+            environment = existing.environment;
+            xServer = existing.xServer;
+            winHandler = existing.winHandler;
+            screenInfo = existing.screenInfo;
+            graphicsDriver = existing.graphicsDriver;
+            audioDriver = existing.audioDriver;
+            dxwrapper = existing.dxwrapper;
+            wincomponents = existing.wincomponents;
+            guestWindowMapped = existing.guestWindowMapped;
+            xServer.setActivity(this);
+            winHandler.setActivity(this);
+            inputControlsManager = new InputControlsManager(this);
+            setupUI();
+            if (guestWindowMapped) preloaderDialog.closeOnUiThread();
+            return;
+        }
 
         if (!isGenerateWineprefix()) {
             ContainerManager containerManager = new ContainerManager(this);
@@ -404,7 +444,27 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     @Override
     protected void onDestroy() {
         StartupLog.write("activity onDestroy, finishing=" + isFinishing()
-                + ", changingConfigs=" + isChangingConfigurations());
+                + ", changingConfigs=" + isChangingConfigurations()
+                + ", explicitExit=" + explicitExit);
+        if (!explicitExit && ForegroundService.isKeepRunningEnabled(this) && environment != null && container != null) {
+            StartupLog.write("activity onDestroy: 24/7 mode active, keeping Wine/MT5 session alive");
+            ActiveSession saved = new ActiveSession();
+            saved.environment = environment;
+            saved.xServer = xServer;
+            saved.winHandler = winHandler;
+            saved.container = container;
+            saved.screenInfo = screenInfo;
+            saved.graphicsDriver = graphicsDriver;
+            saved.audioDriver = audioDriver;
+            saved.dxwrapper = dxwrapper;
+            saved.wincomponents = wincomponents;
+            saved.guestWindowMapped = guestWindowMapped;
+            activeSession = saved;
+            ForegroundService.repostNotification(this);
+            super.onDestroy();
+            return;
+        }
+        activeSession = null;
         winHandler.stop();
         if (environment != null) environment.stopEnvironmentComponents();
         ForegroundService.stopSession(this);
@@ -492,6 +552,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     }
 
     private void exit() {
+        explicitExit = true;
+        activeSession = null;
         winHandler.stop();
         if (environment != null) environment.stopEnvironmentComponents();
 

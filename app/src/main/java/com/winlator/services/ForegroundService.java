@@ -345,10 +345,55 @@ public class ForegroundService extends Service {
         }
     }
 
+    public static void repostNotification(Context ctx) {
+        ForegroundService svc = instance;
+        if (svc == null || !sessionActive.get()) return;
+        new Handler(Looper.getMainLooper()).post(svc::forceRepostNotification);
+    }
+
+    private void forceRepostNotification() {
+        if (!sessionActive.get()) return;
+        boolean containerActive = sessionActive.get();
+        Class<?> targetActivity = containerActive ? XServerDisplayActivity.class : MainActivity.class;
+        Notification n = notificationUtils.createForegroundNotification(
+                getNotificationContent(),
+                "Winlator",
+                XServerDisplayActivity.class,
+                null,
+                targetActivity
+        );
+        if (notificationId == -1) {
+            notificationId = NotificationUtils.generateNotificationId(this, NOTIFICATION_ID_NAME);
+        }
+        try {
+            // Re-post with a fresh notify (and startForeground) so a previously
+            // swiped-away notification reappears after removing the task from Recents.
+            notificationUtils.cancel(notificationId);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(notificationId, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            }
+            else {
+                startForeground(notificationId, n);
+            }
+            serviceRunning.set(true);
+            notificationUtils.notify(notificationId, n);
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to force-repost notification", e);
+        }
+    }
+
     // ── Cleaning methods ──────────────────────────────────────────────
     @Override
     public void onTaskRemoved(Intent rootIntent) {
         super.onTaskRemoved(rootIntent);
+        if (isKeepRunningEnabled(this) && sessionActive.get()) {
+            Log.i(TAG, "Task removed by user in 24/7 mode: keeping session alive and reposting notification.");
+            com.winlator.core.StartupLog.write("onTaskRemoved: 24/7 mode active, keeping session alive and reposting notification");
+            isSessionInBackground = true;
+            acquireWakeLock();
+            new Handler(Looper.getMainLooper()).postDelayed(this::forceRepostNotification, 300L);
+            return;
+        }
         Log.i(TAG, "Task removed by user. Tearing down session and exiting process.");
 
         sessionActive.set(false);

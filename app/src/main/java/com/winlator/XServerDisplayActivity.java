@@ -369,6 +369,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
     @Override
     public void onResume() {
+        StartupLog.write("activity onResume");
         super.onResume();
         if (environment != null) {
             xServerView.onResume();

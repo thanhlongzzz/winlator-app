@@ -1,5 +1,6 @@
 package com.winlator.services;
 
+import android.app.ActivityManager;
 import android.app.KeyguardManager;
 import android.app.Service;
 import android.app.Notification;
@@ -24,6 +25,7 @@ import androidx.preference.PreferenceManager;
 import com.winlator.MainActivity;
 import com.winlator.R;
 import com.winlator.XServerDisplayActivity;
+import com.winlator.core.AppUtils;
 
 import java.io.File;
 import java.io.FileWriter;
@@ -479,9 +481,10 @@ public class ForegroundService extends Service {
     }
 
     // ── 24/7 heartbeat log ────────────────────────────────────────────────
-    // One line per minute while a keep-running session is active, so the user
-    // can prove from Android/data/<package>/files/keep_running_heartbeat.log
-    // that the session kept running with the screen off.
+    // One line per minute while a keep-running session is active, written to
+    // the public Download folder (Android/data is blocked by scoped storage)
+    // so the user can prove the session kept running with the screen off and
+    // see child-process count / free RAM at the moment of a SIGKILL.
     private Handler heartbeatHandler;
     private final Runnable heartbeatRunnable = new Runnable() {
         @Override
@@ -509,17 +512,23 @@ public class ForegroundService extends Service {
 
     private void writeHeartbeat() {
         try {
-            File dir = getExternalFilesDir(null);
+            File dir = new File(AppUtils.DIRECTORY_DOWNLOADS);
+            if (!dir.isDirectory()) dir = getExternalFilesDir(null);
             if (dir == null) dir = getFilesDir();
-            File file = new File(dir, "keep_running_heartbeat.log");
+            File file = new File(dir, "WinlatorMT5-heartbeat.log");
             if (file.length() > 1_000_000L) file.delete();
             String timestamp = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
+            ActivityManager.MemoryInfo memoryInfo = new ActivityManager.MemoryInfo();
+            ActivityManager activityManager = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+            if (activityManager != null) activityManager.getMemoryInfo(memoryInfo);
             try (FileWriter writer = new FileWriter(file, true)) {
                 writer.write(timestamp
                         + " background=" + isSessionInBackground
                         + " locked=" + isScreenLocked
                         + " wakelock=" + (wakeLock != null && wakeLock.isHeld())
                         + " childProcesses=" + com.winlator.core.ProcessHelper.getChildProcesses().size()
+                        + " availRamMB=" + (memoryInfo.availMem / (1024L * 1024L))
+                        + " lowMemory=" + memoryInfo.lowMemory
                         + "\n");
             }
         } catch (Exception e) {

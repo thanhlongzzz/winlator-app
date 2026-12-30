@@ -30,8 +30,9 @@ pause. Mode 24/7 bỏ qua SIGSTOP đó.
 ## Kiểm chứng
 
 - Heartbeat: khi session 24/7 đang chạy, app ghi 1 dòng/phút vào
-  `Android/data/com.winlator/files/keep_running_heartbeat.log`
-  (timestamp, background, locked, wakelock). Tắt màn hình 15 phút rồi mở file:
+  `Download/WinlatorMT5-heartbeat.log`
+  (timestamp, background, locked, wakelock, childProcesses, availRamMB,
+  lowMemory). Tắt màn hình 15 phút rồi mở file:
   timestamp phải liên tục, `locked=true`, `wakelock=true`.
 - EA/MT5: đối chiếu MT5 Journal và log EA (OnTimer/OnTick) trong cùng khoảng
   tắt màn hình; test Home 15 phút → tắt màn hình 2 giờ → qua đêm trên demo

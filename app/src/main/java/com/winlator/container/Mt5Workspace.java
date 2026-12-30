@@ -28,6 +28,9 @@ public abstract class Mt5Workspace {
     /** External (shared storage) base: Download/MT5/MQL */
     public static final String EXTERNAL_BASE = AppUtils.DIRECTORY_DOWNLOADS + "/MT5/MQL";
 
+    /** External persistent MT5 AppData folder: Download/MT5/MetaQuotes */
+    public static final String EXTERNAL_METAQUOTES = AppUtils.DIRECTORY_DOWNLOADS + "/MT5/MetaQuotes";
+
     // Pairs of {external subfolder, path inside the terminal data folder}.
     private static final String[][] LINKS = {
         {"Experts", "MQL5/Experts"},
@@ -232,5 +235,59 @@ public abstract class Mt5Workspace {
         }
         container.setDrives(container.getDrives() + "M:" + EXTERNAL_BASE);
         container.saveData();
+    }
+
+    /**
+     * Symlinks C:/users/xuser/AppData/Roaming/MetaQuotes to
+     * Download/MT5/MetaQuotes so MT5 accounts, charts, profiles and EA data
+     * survive uninstalling/reinstalling the app. Safe to call on every start:
+     * never deletes data and never overwrites an existing Download/MT5/MetaQuotes.
+     */
+    public static String ensureMetaQuotesLinked(Container container) {
+        if (container == null) return "no container";
+        File external = new File(EXTERNAL_METAQUOTES);
+        if (!external.isDirectory() && !external.mkdirs()) {
+            return "failed to create " + external.getPath();
+        }
+        File internal = new File(container.getUserDir(), "AppData/Roaming/MetaQuotes");
+        try {
+            if (FileUtils.isSymlink(internal)) {
+                String target = FileUtils.readSymlink(internal);
+                if (external.getAbsolutePath().equals(target)) {
+                    return "already linked -> " + external.getPath();
+                }
+                FileUtils.symlink(external, internal);
+                return FileUtils.isSymlink(internal)
+                        ? "relinked -> " + external.getPath()
+                        : "failed to relink " + internal.getPath();
+            }
+            if (internal.isDirectory()) {
+                File[] extFiles = external.listFiles();
+                boolean externalHasData = extFiles != null && extFiles.length > 0;
+                if (!externalHasData) {
+                    if (!FileUtils.copy(internal, external)) {
+                        return "copy failed, left untouched: " + internal.getPath();
+                    }
+                }
+                String timestamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
+                File backup = new File(internal.getParentFile(), "MetaQuotes.bak-" + timestamp);
+                if (!internal.renameTo(backup)) {
+                    return "backup rename failed: " + internal.getPath();
+                }
+                FileUtils.symlink(external, internal);
+                return FileUtils.isSymlink(internal)
+                        ? "linked (backup=" + backup.getName() + ", keptExisting=" + externalHasData + ") -> " + external.getPath()
+                        : "symlink failed after backup: " + backup.getPath();
+            }
+            File parent = internal.getParentFile();
+            if (parent != null && !parent.isDirectory()) parent.mkdirs();
+            FileUtils.symlink(external, internal);
+            return FileUtils.isSymlink(internal)
+                    ? "linked -> " + external.getPath()
+                    : "symlink failed: " + internal.getPath();
+        }
+        catch (Exception e) {
+            return "error: " + e.getMessage();
+        }
     }
 }

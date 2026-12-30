@@ -262,7 +262,9 @@ public class ForegroundService extends Service {
                 } else if (Intent.ACTION_USER_PRESENT.equals(action)) {
                     isScreenLocked = false;
                     Log.d(TAG, "Device unlocked (user present)");
-                    releaseWakeLock();
+                    if (!(isKeepRunningEnabled(context) && isSessionInBackground)) {
+                        releaseWakeLock();
+                    }
                 } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
                     // Screen on but keyguard may still be showing.
                     KeyguardManager km = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);

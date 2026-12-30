@@ -9,6 +9,7 @@ import android.media.midi.MidiManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.PowerManager;
 import android.os.Looper;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -54,6 +55,7 @@ import com.winlator.core.PreloaderDialog;
 import com.winlator.core.StringUtils;
 import com.winlator.core.WineInfo;
 import com.winlator.core.WineInstaller;
+import com.winlator.services.ForegroundService;
 import com.winlator.services.NotificationUtils;
 import com.winlator.widget.ColorPickerView;
 import com.winlator.widget.LogView;
@@ -156,11 +158,17 @@ public class SettingsFragment extends Fragment {
         final CheckBox cbEnableBackgroundWakelock = view.findViewById(R.id.CBEnableBackgroundWakelock);
         cbEnableBackgroundWakelock.setChecked(preferences.getBoolean("enable_background_wakelock", false));
 
+        final CheckBox cbKeepProcessesRunning = view.findViewById(R.id.CBKeepProcessesRunning);
+        cbKeepProcessesRunning.setChecked(preferences.getBoolean(ForegroundService.PREF_KEEP_RUNNING, false));
+
         final CheckBox cbEnableBackgroundProtection = view.findViewById(R.id.CBEnableBackgroundProtection);
         cbEnableBackgroundProtection.setChecked(preferences.getBoolean("enable_background_protection", false));
         cbEnableBackgroundProtection.setOnCheckedChangeListener((buttonView, isChecked) -> {
             cbEnableBackgroundWakelock.setVisibility(isChecked ? View.VISIBLE : View.GONE);
-            if (!isChecked) cbEnableBackgroundWakelock.setChecked(false);
+            if (!isChecked) {
+                cbEnableBackgroundWakelock.setChecked(false);
+                cbKeepProcessesRunning.setChecked(false);
+            }
 
             if (isChecked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -178,6 +186,17 @@ public class SettingsFragment extends Fragment {
             }
         });
         cbEnableBackgroundWakelock.setVisibility(cbEnableBackgroundProtection.isChecked() ? View.VISIBLE : View.GONE);
+
+        // 24/7 mode implies background protection + wakelock; turning it on
+        // checks both and asks Android to exempt the app from battery
+        // optimizations (Doze would otherwise cut network/wakelock).
+        cbKeepProcessesRunning.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (isChecked) {
+                if (!cbEnableBackgroundProtection.isChecked()) cbEnableBackgroundProtection.setChecked(true);
+                cbEnableBackgroundWakelock.setChecked(true);
+                requestIgnoreBatteryOptimizations(context);
+            }
+        });
 
         final CheckBox cbSaveMemOnRunFromSteam = view.findViewById(R.id.CBSaveMemOnRunFromSteam);
         cbSaveMemOnRunFromSteam.setChecked(preferences.getBoolean("save_mem_on_run_from_steam", true));
@@ -246,6 +265,7 @@ public class SettingsFragment extends Fragment {
             editor.putBoolean("use_android_clipboard_on_wine", cbUseAndroidClipboardOnWine.isChecked());
             editor.putBoolean("enable_background_protection", cbEnableBackgroundProtection.isChecked());
             editor.putBoolean("enable_background_wakelock", cbEnableBackgroundWakelock.isChecked());
+            editor.putBoolean(ForegroundService.PREF_KEEP_RUNNING, cbKeepProcessesRunning.isChecked());
             editor.putBoolean("save_mem_on_run_from_steam", cbSaveMemOnRunFromSteam.isChecked());
             putGamepadPlayerConfigs(view, editor);
 
@@ -621,6 +641,22 @@ public class SettingsFragment extends Fragment {
                 editor.putString(key, child.getTag().toString());
             }
             else editor.remove(key);
+        }
+    }
+
+    private void requestIgnoreBatteryOptimizations(Context context) {
+        try {
+            PowerManager powerManager = (PowerManager)context.getSystemService(Context.POWER_SERVICE);
+            if (powerManager != null && powerManager.isIgnoringBatteryOptimizations(context.getPackageName())) return;
+            Intent intent = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+            intent.setData(Uri.parse("package:"+context.getPackageName()));
+            context.startActivity(intent);
+        }
+        catch (Exception e) {
+            try {
+                context.startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+            }
+            catch (Exception ignored) {}
         }
     }
 }

@@ -333,6 +333,15 @@
                         android:tooltipText="@string/enable_background_wakelock_tooltip" />
 
                     <CheckBox
+                        android:id="@+id/CBKeepProcessesRunning"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginStart="24dp"
+                        android:text="@string/keep_processes_running"
+                        android:tooltipText="@string/keep_processes_running_tooltip" />
+
+                    <CheckBox
                         android:id="@+id/CBSaveMemOnRunFromSteam"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"

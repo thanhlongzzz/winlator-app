@@ -303,6 +303,8 @@
     <string name="enable_background_protection_tooltip">Keep container alive in background or when device locked, but processes\'re paused.</string>
     <string name="enable_background_wakelock">Enable wakelock when the device is locked</string>
     <string name="enable_background_wakelock_tooltip">Avoid issues when returning after unlocking the device.</string>
+    <string name="keep_processes_running">Keep processes running in background (24/7)</string>
+    <string name="keep_processes_running_tooltip">Do not pause container processes when the app is in the background or the screen is off. For MT5/EA running 24/7: also enables background protection and wakelock, and asks to ignore battery optimizations. Uses more battery and heat; keep the device plugged in.</string>
     <string name="capture_pointer_on_external_mouse">Capture pointer on external mouse</string>
     <string name="mouse_acceleration">Mouse acceleration</string>
     <string name="acceleration_amount">Acceleration amount</string>

@@ -123,8 +123,25 @@ find_mt5_pids() {
         sum_pids_and_protect "$wd_pids" >/dev/null
         mt5_mb=$(sum_pids_and_protect "$mt5_pids")
 
-        # Protect every Wine/Box64 child, not just the named ones.
-        child_pids=$(find_descendants "$win_pids")
+        # Protect every Wine/Box64 child, not just the named ones. Wine
+        # daemonizes (wineserver etc. reparent to init), so a ppid walk
+        # misses most of them; match by the app's uid instead.
+        win_uid=""
+        for p in $win_pids; do
+            win_uid=$(awk '/^Uid:/{print $2}' "/proc/$p/status" 2>/dev/null)
+            [ -n "$win_uid" ] && break
+        done
+        child_pids=""
+        if [ -n "$win_uid" ]; then
+            for d in /proc/[0-9]*; do
+                uid=$(awk '/^Uid:/{print $2}' "$d/status" 2>/dev/null)
+                if [ "$uid" = "$win_uid" ]; then
+                    child_pids="$child_pids ${d#/proc/}"
+                fi
+            done
+        else
+            child_pids=$(find_descendants "$win_pids")
+        fi
         child_count=0
         for p in $child_pids; do
             protect_pid "$p"

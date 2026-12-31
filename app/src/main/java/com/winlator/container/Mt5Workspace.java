@@ -295,7 +295,7 @@ public abstract class Mt5Workspace {
 
     /**
      * Creates/refreshes a desktop + Start-menu shortcut "MT5 (No Update)"
-     * launching D:\\MT5\\terminal64.exe /portable, and pins
+     * launching D:\\MT5\\terminal64.exe (normal AppData profile, NOT /portable,\n     * which would orphan the account/EA setup), and pins
      * LiveUpdateMode=2 in each terminal's config/terminal.ini so MT5 does
      * not self-restart for an update while an EA is running. The .desktop
      * file shows on the Winlator home Shortcuts page; the .lnk shows on the
@@ -309,11 +309,11 @@ public abstract class Mt5Workspace {
             File desktopDir = new File(container.getUserDir(), "Desktop");
             if (!desktopDir.isDirectory()) desktopDir.mkdirs();
             String name = "MT5 (No Update)";
-            String content = ShortcutCreator.buildDesktopEntry(name, dosPath, null, "terminal64.exe", "/portable");
+            String content = ShortcutCreator.buildDesktopEntry(name, dosPath, null, "terminal64.exe", "");
             FileUtils.writeString(new File(desktopDir, name + ".desktop"), content);
             com.winlator.win32.MSLink.LinkInfo link = new com.winlator.win32.MSLink.LinkInfo();
             link.targetPath = dosPath;
-            link.arguments = "/portable";
+            link.arguments = "";
             link.iconLocation = dosPath;
             link.iconIndex = 0;
             link.fileSize = (int)Math.min(exe.length(), Integer.MAX_VALUE);

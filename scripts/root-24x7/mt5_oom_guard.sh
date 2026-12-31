@@ -37,6 +37,43 @@ sum_pids_and_protect() {
     echo "$total"
 }
 
+# All descendants of the given root pids (Wine/Box64 spawn many children
+# beyond the named ones: explorer, services, winhandler, box64 helpers...).
+# Protecting only named processes leaves the rest killable, and killing any
+# critical child (e.g. wineserver's helpers) tears the container down.
+find_descendants() {
+    roots=" $1 "
+    frontier="$1"
+    all=""
+    while [ -n "$frontier" ]; do
+        next=""
+        for d in /proc/[0-9]*; do
+            pid="${d#/proc/}"
+            case " $all $roots " in *" $pid "*) continue;; esac
+            ppid=$(awk '{print $4}' "$d/stat" 2>/dev/null)
+            case " $frontier " in
+                *" $ppid "*)
+                    all="$all $pid"
+                    next="$next $pid"
+                    ;;
+            esac
+        done
+        frontier="$next"
+    done
+    echo "$all"
+}
+
+# Phantom process killer ignores oom_score_adj: it kills child processes by
+# count/CPU. The device_config cap must be re-applied (it can reset on
+# reboot/OTA), along with Doze whitelist and background appops.
+apply_android_guards() {
+    device_config put activity_manager max_phantom_processes 2147483647 2>/dev/null
+    dumpsys deviceidle whitelist +com.winlator >/dev/null 2>&1
+    dumpsys deviceidle whitelist +com.termux >/dev/null 2>&1
+    cmd appops set com.winlator RUN_ANY_IN_BACKGROUND allow 2>/dev/null
+    cmd appops set com.termux RUN_ANY_IN_BACKGROUND allow 2>/dev/null
+}
+
 find_mt5_pids() {
     for d in /proc/[0-9]*; do
         cmd=$(tr '\0' ' ' < "$d/cmdline" 2>/dev/null)
@@ -63,7 +100,15 @@ find_mt5_pids() {
         sleep 5
     done
 
+    apply_android_guards
+    guard_tick=0
+
     while true; do
+        guard_tick=$((guard_tick + 1))
+        if [ $((guard_tick % 10)) -eq 0 ]; then
+            apply_android_guards
+        fi
+
         win_pids=$(pidof com.winlator 2>/dev/null)
         tmx_pids=$(pidof com.termux 2>/dev/null)
         node_pids=$(pidof node 2>/dev/null)
@@ -77,6 +122,15 @@ find_mt5_pids() {
         ws_mb=$(sum_pids_and_protect "$ws_pids")
         sum_pids_and_protect "$wd_pids" >/dev/null
         mt5_mb=$(sum_pids_and_protect "$mt5_pids")
+
+        # Protect every Wine/Box64 child, not just the named ones.
+        child_pids=$(find_descendants "$win_pids")
+        child_count=0
+        for p in $child_pids; do
+            protect_pid "$p"
+            child_count=$((child_count + 1))
+        done
+        phantom_cap=$(device_config get activity_manager max_phantom_processes 2>/dev/null)
 
         avail_kb=$(awk '/^MemAvailable:/{print $2}' /proc/meminfo 2>/dev/null)
         free_kb=$(awk '/^MemFree:/{print $2}' /proc/meminfo 2>/dev/null)
@@ -95,7 +149,7 @@ find_mt5_pids() {
         fi
 
         ts=$(date '+%Y-%m-%d %H:%M:%S')
-        echo "$ts | avail=${avail_mb}M free=${free_mb}M swap=${swap_used_mb}M | winlator=${win_mb}M mt5=${mt5_mb}M winesrv=${ws_mb}M termux=${tmx_mb}M node=${node_mb}M" >> "$LOG" 2>/dev/null
+        echo "$ts | avail=${avail_mb}M free=${free_mb}M swap=${swap_used_mb}M | winlator=${win_mb}M mt5=${mt5_mb}M winesrv=${ws_mb}M termux=${tmx_mb}M node=${node_mb}M children=${child_count} phantom_cap=${phantom_cap}" >> "$LOG" 2>/dev/null
 
         sleep 60
     done

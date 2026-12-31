@@ -376,4 +376,51 @@ public abstract class WineUtils {
         registryEditor.setStringValues("Software\\Microsoft\\Windows\\CurrentVersion\\Fonts", wineFonts);
         registryEditor.setStringValues("Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts", wineFonts);
     }
+
+    /**
+     * Installs bundled Noto Sans/Serif (full Vietnamese coverage incl.
+     * stacked diacritics, OFL) into the container and maps the usual
+     * Windows UI fonts to them, so Vietnamese text renders instead of
+     * tofu in MT5 and other apps. Idempotent via container extra marker.
+     */
+    public static void setupVietnameseFonts(Context context, Container container) {
+        if ("1".equals(container.getExtra("vnFontsV1"))) return;
+        try {
+            File fontsDir = new File(container.getRootDir(), ".wine/drive_c/windows/Fonts");
+            if (!fontsDir.isDirectory()) fontsDir.mkdirs();
+            String[] files = {"NotoSans-Regular.ttf", "NotoSans-Bold.ttf", "NotoSerif-Regular.ttf"};
+            for (String name : files) {
+                File dst = new File(fontsDir, name);
+                if (dst.isFile() && dst.length() > 0) continue;
+                try (java.io.InputStream in = context.getAssets().open("fonts/" + name);
+                     java.io.FileOutputStream out = new java.io.FileOutputStream(dst)) {
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+            }
+            File systemRegFile = new File(container.getRootDir(), ".wine/system.reg");
+            try (WineRegistryEditor registryEditor = new WineRegistryEditor(systemRegFile)) {
+                String[][] fonts = {
+                    {"Noto Sans (TrueType)", "NotoSans-Regular.ttf"},
+                    {"Noto Sans Bold (TrueType)", "NotoSans-Bold.ttf"},
+                    {"Noto Serif (TrueType)", "NotoSerif-Regular.ttf"}
+                };
+                registryEditor.setStringValues("Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts", fonts);
+                String[][] substitutes = {
+                    {"Segoe UI", "Noto Sans"},
+                    {"Tahoma", "Noto Sans"},
+                    {"Microsoft Sans Serif", "Noto Sans"},
+                    {"MS Shell Dlg", "Noto Sans"},
+                    {"MS Shell Dlg 2", "Noto Sans"},
+                    {"Arial", "Noto Sans"},
+                    {"Times New Roman", "Noto Serif"}
+                };
+                registryEditor.setStringValues("Software\\Microsoft\\Windows NT\\CurrentVersion\\FontSubstitutes", substitutes);
+            }
+            container.putExtra("vnFontsV1", "1");
+            container.saveData();
+        }
+        catch (Exception ignored) {}
+    }
 }

@@ -599,6 +599,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
 
         WineStartMenuCreator.create(this, container);
+        WineUtils.setupVietnameseFonts(this, container);
         WineUtils.createDosdevicesSymlinks(container, true);
 
         String startupSelection = String.valueOf(container.getStartupSelection());

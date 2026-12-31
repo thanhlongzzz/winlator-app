@@ -4,6 +4,8 @@ import com.winlator.core.AppUtils;
 import com.winlator.core.FileUtils;
 
 import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -289,5 +291,68 @@ public abstract class Mt5Workspace {
         catch (Exception e) {
             return "error: " + e.getMessage();
         }
+    }
+
+    /**
+     * Creates/refreshes a desktop + Start-menu shortcut "MT5 (No Update)"
+     * launching D:\\MT5\\terminal64.exe /portable, and pins
+     * LiveUpdateMode=2 in each terminal's config/terminal.ini so MT5 does
+     * not self-restart for an update while an EA is running. The .desktop
+     * file shows on the Winlator home Shortcuts page; the .lnk shows on the
+     * container desktop / Start menu.
+     */
+    public static String ensureMt5NoUpdateShortcut(Container container) {
+        try {
+            File exe = new File(AppUtils.DIRECTORY_DOWNLOADS + "/MT5/terminal64.exe");
+            if (!exe.isFile()) return "shortcut skipped: Download/MT5/terminal64.exe not found";
+            String dosPath = "D:\\MT5\\terminal64.exe";
+            File desktopDir = new File(container.getUserDir(), "Desktop");
+            if (!desktopDir.isDirectory()) desktopDir.mkdirs();
+            String name = "MT5 (No Update)";
+            String content = ShortcutCreator.buildDesktopEntry(name, dosPath, null, "terminal64.exe", "/portable");
+            FileUtils.writeString(new File(desktopDir, name + ".desktop"), content);
+            com.winlator.win32.MSLink.LinkInfo link = new com.winlator.win32.MSLink.LinkInfo();
+            link.targetPath = dosPath;
+            link.arguments = "/portable";
+            link.iconLocation = dosPath;
+            link.iconIndex = 0;
+            link.fileSize = (int)Math.min(exe.length(), Integer.MAX_VALUE);
+            link.isDirectory = false;
+            com.winlator.win32.MSLink.createFile(link, new File(desktopDir, name + ".lnk"));
+            int pinned = pinLiveUpdateOff();
+            return "shortcut 'MT5 (No Update)' ready, LiveUpdate pinned off in " + pinned + " terminal(s)";
+        }
+        catch (Exception e) {
+            return "shortcut failed: " + e.getMessage();
+        }
+    }
+
+    private static int pinLiveUpdateOff() {
+        int count = 0;
+        File terminalRoot = new File(EXTERNAL_METAQUOTES, "Terminal");
+        File[] hashes = terminalRoot.listFiles();
+        if (hashes == null) return 0;
+        for (File hash : hashes) {
+            if (!hash.isDirectory()) continue;
+            File configDir = new File(hash, "config");
+            if (!configDir.isDirectory()) configDir.mkdirs();
+            File ini = new File(configDir, "terminal.ini");
+            try {
+                String existing = "";
+                if (ini.isFile()) {
+                    byte[] raw = java.nio.file.Files.readAllBytes(ini.toPath());
+                    existing = new String(raw, StandardCharsets.UTF_16LE);
+                }
+                if (existing.contains("LiveUpdateMode")) { count++; continue; }
+                String updated = existing + "\r\n[LiveUpdate]\r\nLiveUpdateMode=2\r\n";
+                try (FileOutputStream out = new FileOutputStream(ini)) {
+                    out.write(new byte[]{(byte)0xFF, (byte)0xFE});
+                    out.write(updated.getBytes(StandardCharsets.UTF_16LE));
+                }
+                count++;
+            }
+            catch (Exception ignored) {}
+        }
+        return count;
     }
 }

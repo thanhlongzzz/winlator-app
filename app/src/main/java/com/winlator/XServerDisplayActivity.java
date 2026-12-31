@@ -364,6 +364,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 }
                 if (container != null) {
                     StartupLog.write("metaquotes: " + com.winlator.container.Mt5Workspace.ensureMetaQuotesLinked(container));
+                    StartupLog.write("mt5shortcut: " + com.winlator.container.Mt5Workspace.ensureMt5NoUpdateShortcut(container));
                 }
                 StartupLog.write("setupXEnvironment start");
                 setupXEnvironment();

@@ -165,8 +165,23 @@ find_mt5_pids() {
             fi
         fi
 
+        # Track MT5 presence: log the exact death minute and its last
+        # oom_score_adj, to tell a targeted kill from an MT5 self-crash.
+        mt5_adj="-"
+        for p in $mt5_pids; do
+            mt5_adj=$(cat "/proc/$p/oom_score_adj" 2>/dev/null)
+            tr '\0' ' ' < "/proc/$p/cmdline" > /data/local/tmp/mt5_last_cmdline 2>/dev/null
+            break
+        done
+        if [ -n "$mt5_pids" ]; then
+            mt5_seen=1
+        elif [ "$mt5_seen" = "1" ] && [ -n "$win_pids" ]; then
+            echo "$(date '+%Y-%m-%d %H:%M:%S') | MT5 DIED while container alive (avail=${avail_mb}M children=${child_count})" >> "$LOG" 2>/dev/null
+            mt5_seen=0
+        fi
+
         ts=$(date '+%Y-%m-%d %H:%M:%S')
-        echo "$ts | avail=${avail_mb}M free=${free_mb}M swap=${swap_used_mb}M | winlator=${win_mb}M mt5=${mt5_mb}M winesrv=${ws_mb}M termux=${tmx_mb}M node=${node_mb}M children=${child_count} phantom_cap=${phantom_cap}" >> "$LOG" 2>/dev/null
+        echo "$ts | avail=${avail_mb}M free=${free_mb}M swap=${swap_used_mb}M | winlator=${win_mb}M mt5=${mt5_mb}M winesrv=${ws_mb}M termux=${tmx_mb}M node=${node_mb}M children=${child_count} phantom_cap=${phantom_cap} mt5_adj=${mt5_adj}" >> "$LOG" 2>/dev/null
 
         sleep 60
     done

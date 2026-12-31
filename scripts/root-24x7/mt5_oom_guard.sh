@@ -175,9 +175,31 @@ find_mt5_pids() {
         done
         if [ -n "$mt5_pids" ]; then
             mt5_seen=1
+            mt5_dead_cycles=0
+            # Capture guest environment for watchdog relaunch.
+            for p in $ws_pids; do
+                cp "/proc/$p/environ" /data/local/tmp/mt5_guest_environ 2>/dev/null
+                break
+            done
         elif [ "$mt5_seen" = "1" ] && [ -n "$win_pids" ]; then
             echo "$(date '+%Y-%m-%d %H:%M:%S') | MT5 DIED while container alive (avail=${avail_mb}M children=${child_count})" >> "$LOG" 2>/dev/null
             mt5_seen=0
+            mt5_dead_cycles=1
+        elif [ -n "$win_pids" ] && [ -n "$ws_pids" ] && [ "${mt5_dead_cycles:-0}" -ge 1 ]; then
+            mt5_dead_cycles=$((mt5_dead_cycles + 1))
+            # Watchdog: relaunch MT5 inside the live container using the
+            # captured guest environment. At most once per 10 cycles.
+            if [ $((mt5_dead_cycles % 10)) -eq 2 ] && [ -f /data/local/tmp/mt5_guest_environ ]; then
+                rootfs="/data/data/com.winlator/files/rootfs"
+                echo "$(date '+%Y-%m-%d %H:%M:%S') | MT5 WATCHDOG relaunch attempt" >> "$LOG" 2>/dev/null
+                (
+                    cd "$rootfs" || exit 1
+                    env -i $(tr '\0' '\n' < /data/local/tmp/mt5_guest_environ) \
+                        "$rootfs/usr/lib/ld-linux-aarch64.so.1" --library-path "$rootfs/usr/lib" \
+                        "$rootfs/usr/local/bin/box64" wine 'D:\MT5\terminal64.exe' /portable \
+                        >/dev/null 2>&1 &
+                )
+            fi
         fi
 
         ts=$(date '+%Y-%m-%d %H:%M:%S')

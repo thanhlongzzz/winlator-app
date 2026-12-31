@@ -183,13 +183,22 @@ find_mt5_pids() {
             done
         elif [ "$mt5_seen" = "1" ] && [ -n "$win_pids" ]; then
             echo "$(date '+%Y-%m-%d %H:%M:%S') | MT5 DIED while container alive (avail=${avail_mb}M children=${child_count})" >> "$LOG" 2>/dev/null
+            # Capture kill evidence before it rotates away: lmkd/phantom
+            # lines from logcat, kernel OOM lines from dmesg, pressure.
+            {
+                echo "=== MT5 death evidence $(date '+%Y-%m-%d %H:%M:%S') ==="
+                logcat -d -t 400 2>/dev/null | grep -iE "lmkd|lowmemorykiller|phantom|kill.*terminal|terminal.*kill|com.winlator" | tail -40
+                dmesg 2>/dev/null | grep -iE "oom|killed process|lowmemory" | tail -20
+                cat /proc/pressure/memory 2>/dev/null
+                echo "--- end evidence ---"
+            } >> /sdcard/Download/mt5_death_evidence.log 2>/dev/null
             mt5_seen=0
             mt5_dead_cycles=1
         elif [ -n "$win_pids" ] && [ -n "$ws_pids" ] && [ "${mt5_dead_cycles:-0}" -ge 1 ]; then
             mt5_dead_cycles=$((mt5_dead_cycles + 1))
             # Watchdog: relaunch MT5 inside the live container using the
-            # captured guest environment. At most once per 10 cycles.
-            if [ $((mt5_dead_cycles % 10)) -eq 2 ] && [ -f /data/local/tmp/mt5_guest_environ ]; then
+            # captured guest environment, retrying every ~3 cycles.
+            if [ $((mt5_dead_cycles % 3)) -eq 2 ] && [ -f /data/local/tmp/mt5_guest_environ ]; then
                 rootfs="/data/data/com.winlator/files/rootfs"
                 echo "$(date '+%Y-%m-%d %H:%M:%S') | MT5 WATCHDOG relaunch attempt" >> "$LOG" 2>/dev/null
                 (

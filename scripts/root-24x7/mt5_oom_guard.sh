@@ -205,7 +205,7 @@ find_mt5_pids() {
                     cd "$rootfs" || exit 1
                     env -i $(tr '\0' '\n' < /data/local/tmp/mt5_guest_environ) \
                         "$rootfs/usr/lib/ld-linux-aarch64.so.1" --library-path "$rootfs/usr/lib" \
-                        "$rootfs/usr/local/bin/box64" wine 'D:\MT5\terminal64.exe' /portable \
+                        "$rootfs/usr/local/bin/box64" wine 'D:\MT5\terminal64.exe' \
                         >/dev/null 2>&1 &
                 )
             fi
